@@ -253,6 +253,14 @@ export default function VoiceConfigurationPage() {
       disconnectTarget.mode === "stt"
         ? setSTTActivationError
         : setTTSActivationError;
+
+    // Check which modes the provider was active for before disconnecting
+    const provider = providers?.find(
+      (p) => p.id === disconnectTarget.providerId
+    );
+    const wasDefaultSTT = provider?.is_default_stt ?? false;
+    const wasDefaultTTS = provider?.is_default_tts ?? false;
+
     try {
       const response = await deleteVoiceProvider(disconnectTarget.providerId);
       if (!response.ok) {
@@ -263,6 +271,30 @@ export default function VoiceConfigurationPage() {
             : "Failed to disconnect provider."
         );
       }
+
+      // Fallback: activate another configured provider for each mode that lost its default
+      const otherProviders =
+        providers?.filter(
+          (p) => p.id !== disconnectTarget.providerId && isProviderConfigured(p)
+        ) ?? [];
+
+      const fallback = otherProviders[0];
+      if (wasDefaultSTT && fallback) {
+        try {
+          await activateVoiceProvider(fallback.id, "stt");
+        } catch {
+          // Fallback failed — no default STT is acceptable
+        }
+      }
+
+      if (wasDefaultTTS && fallback) {
+        try {
+          await activateVoiceProvider(fallback.id, "tts");
+        } catch {
+          // Fallback failed — no default TTS is acceptable
+        }
+      }
+
       await mutate();
       toast.success(`${disconnectTarget.label} disconnected`);
     } catch (err) {
@@ -308,9 +340,6 @@ export default function VoiceConfigurationPage() {
     const provider = providersByType.get(model.providerType);
     const status = getModelStatus(model, mode);
     const Icon = getProviderIcon(model.providerType);
-    const isProviderActive =
-      provider !== undefined &&
-      (provider.is_default_stt || provider.is_default_tts);
 
     return (
       <Select
@@ -341,7 +370,7 @@ export default function VoiceConfigurationPage() {
                 })
             : undefined
         }
-        disconnectDisabled={isProviderActive}
+        disconnectDisabled={false}
       />
     );
   };

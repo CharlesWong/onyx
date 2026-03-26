@@ -810,6 +810,13 @@ export default function Page() {
     if (!disconnectTarget) return;
     const { id, category } = disconnectTarget;
 
+    // Check if the provider being disconnected was active
+    const wasActive =
+      category === "search"
+        ? searchProviders.find((p) => p.id === id)?.is_active ?? false
+        : contentProviders.find((p) => p.id === id)?.provider_type ===
+          currentContentProviderType;
+
     try {
       const response = await fetch(
         `/api/admin/web-search/${category}-providers/${id}`,
@@ -829,6 +836,42 @@ export default function Page() {
       }
 
       toast.success(`${disconnectTarget.label} disconnected`);
+
+      // Fallback: if the disconnected provider was active, promote another
+      if (wasActive) {
+        if (category === "search") {
+          const fallback = searchProviders.find(
+            (p) => p.id !== id && isSearchProviderConfigured(p.provider_type, p)
+          );
+          if (fallback) {
+            try {
+              await fetch(
+                `/api/admin/web-search/search-providers/${fallback.id}/activate`,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                }
+              );
+            } catch {
+              // Fallback activation failed — no active search provider is acceptable
+            }
+          }
+        } else {
+          // For content providers, fallback to the built-in Onyx Web Crawler
+          try {
+            await fetch(
+              "/api/admin/web-search/content-providers/reset-default",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+              }
+            );
+          } catch {
+            // Fallback activation failed — no active content provider is acceptable
+          }
+        }
+      }
+
       await mutateSearchProviders();
       await mutateContentProviders();
     } catch (error) {
@@ -978,7 +1021,7 @@ export default function Page() {
                               })
                           : undefined
                       }
-                      disconnectDisabled={isActive}
+                      disconnectDisabled={false}
                     />
                   );
                 }
@@ -1093,7 +1136,7 @@ export default function Page() {
                             })
                         : undefined
                     }
-                    disconnectDisabled={isCurrentCrawler}
+                    disconnectDisabled={false}
                   />
                 );
               })}

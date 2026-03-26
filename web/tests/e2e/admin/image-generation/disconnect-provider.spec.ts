@@ -123,7 +123,7 @@ test.describe("Image Generation Provider Disconnect", () => {
     });
   });
 
-  test("should show disabled disconnect button for default provider", async ({
+  test("should disconnect default provider and fallback to another connected provider", async ({
     page,
   }) => {
     const configs = [{ ...FAKE_CONNECTED_CONFIG }, { ...FAKE_DEFAULT_CONFIG }];
@@ -137,12 +137,140 @@ test.describe("Image Generation Provider Disconnect", () => {
     const defaultCard = getProviderCard(page, "openai_gpt_image_1");
     await defaultCard.waitFor({ state: "visible", timeout: 10000 });
 
-    // The disconnect button should exist but be disabled
+    // The disconnect button should exist and be enabled (no longer disabled for selected providers)
     const disconnectButton = defaultCard.getByRole("button", {
       name: "Disconnect GPT Image 1",
     });
     await expect(disconnectButton).toBeVisible();
-    await expect(disconnectButton).toBeDisabled();
+    await expect(disconnectButton).toBeEnabled();
+
+    // After deleting the default, the fallback config becomes the new default
+    const fallbackConfig = {
+      ...FAKE_CONNECTED_CONFIG,
+      is_default: true,
+    };
+
+    // Track whether the fallback default POST was called
+    let fallbackDefaultCalled = false;
+
+    await page.route(
+      "**/api/admin/image-generation/config/openai_gpt_image_1",
+      async (route) => {
+        if (route.request().method() === "DELETE") {
+          await route.fulfill({ status: 200, json: {} });
+        } else {
+          await route.continue();
+        }
+      }
+    );
+
+    // Mock the set-default endpoint for the fallback provider
+    await page.route(
+      "**/api/admin/image-generation/config/openai_dalle_3/default",
+      async (route) => {
+        if (route.request().method() === "POST") {
+          fallbackDefaultCalled = true;
+          // Update GET mock to reflect the new default
+          await page.unroute("**/api/admin/image-generation/config");
+          await page.route(
+            "**/api/admin/image-generation/config",
+            async (route) => {
+              if (route.request().method() === "GET") {
+                await route.fulfill({
+                  status: 200,
+                  json: [fallbackConfig],
+                });
+              } else {
+                await route.continue();
+              }
+            }
+          );
+          await route.fulfill({ status: 200, json: {} });
+        } else {
+          await route.continue();
+        }
+      }
+    );
+
+    // Click disconnect
+    await disconnectButton.click();
+
+    // Confirm in modal
+    const confirmDialog = page.getByRole("dialog");
+    await expect(confirmDialog).toBeVisible({ timeout: 5000 });
+    const confirmButton = confirmDialog.getByRole("button", {
+      name: "Disconnect",
+    });
+    await confirmButton.click();
+
+    // Verify the default card reverts to disconnected
+    await expect(
+      defaultCard.getByRole("button", { name: "Connect" })
+    ).toBeVisible({ timeout: 10000 });
+
+    // Verify the fallback provider was promoted to default
+    expect(fallbackDefaultCalled).toBe(true);
+  });
+
+  test("should disconnect the only provider leaving no default", async ({
+    page,
+  }) => {
+    // Only one provider configured and it's the default
+    const configs = [{ ...FAKE_DEFAULT_CONFIG }];
+    await mockImageGenApis(page, configs);
+
+    await page.goto(IMAGE_GENERATION_URL);
+    await page.waitForSelector("text=Image Generation Model", {
+      timeout: 20000,
+    });
+
+    const card = getProviderCard(page, "openai_gpt_image_1");
+    await card.waitFor({ state: "visible", timeout: 10000 });
+
+    const disconnectButton = card.getByRole("button", {
+      name: "Disconnect GPT Image 1",
+    });
+    await expect(disconnectButton).toBeVisible();
+    await expect(disconnectButton).toBeEnabled();
+
+    // Mock DELETE and update config list to empty
+    await page.route(
+      "**/api/admin/image-generation/config/openai_gpt_image_1",
+      async (route) => {
+        if (route.request().method() === "DELETE") {
+          await page.unroute("**/api/admin/image-generation/config");
+          await page.route(
+            "**/api/admin/image-generation/config",
+            async (route) => {
+              if (route.request().method() === "GET") {
+                await route.fulfill({ status: 200, json: [] });
+              } else {
+                await route.continue();
+              }
+            }
+          );
+          await route.fulfill({ status: 200, json: {} });
+        } else {
+          await route.continue();
+        }
+      }
+    );
+
+    // Click disconnect
+    await disconnectButton.click();
+
+    // Confirm in modal
+    const confirmDialog = page.getByRole("dialog");
+    await expect(confirmDialog).toBeVisible({ timeout: 5000 });
+    const confirmButton = confirmDialog.getByRole("button", {
+      name: "Disconnect",
+    });
+    await confirmButton.click();
+
+    // Verify the card reverts to disconnected
+    await expect(card.getByRole("button", { name: "Connect" })).toBeVisible({
+      timeout: 10000,
+    });
   });
 
   test("should not show disconnect button for unconfigured providers", async ({

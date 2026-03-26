@@ -123,9 +123,26 @@ export default function ImageGenerationContent() {
 
   const handleDisconnect = async () => {
     if (!disconnectProvider) return;
+    const wasDefault =
+      defaultConfig?.image_provider_id === disconnectProvider.image_provider_id;
     try {
       await deleteImageGenerationConfig(disconnectProvider.image_provider_id);
       toast.success(`${disconnectProvider.title} disconnected`);
+
+      // Fallback: if the disconnected provider was the default, promote another
+      if (wasDefault) {
+        const fallback = configs.find(
+          (c) => c.image_provider_id !== disconnectProvider.image_provider_id
+        );
+        if (fallback) {
+          try {
+            await setDefaultImageGenerationConfig(fallback.image_provider_id);
+          } catch {
+            // Fallback activation failed — no default is acceptable
+          }
+        }
+      }
+
       refetchConfigs();
       refetchProviders();
     } catch (error) {
@@ -203,7 +220,7 @@ export default function ImageGenerationContent() {
                       ? () => setDisconnectProvider(provider)
                       : undefined
                   }
-                  disconnectDisabled={getStatus(provider) === "selected"}
+                  disconnectDisabled={false}
                 />
               ))}
             </div>
@@ -222,7 +239,15 @@ export default function ImageGenerationContent() {
               Disconnect
             </Button>
           }
-        />
+        >
+          <Text as="p" text03>
+            Web search will no longer be routed through{" "}
+            <b>{disconnectProvider.title}</b>.
+          </Text>
+          <Text as="p" text03>
+            Search history will be preserved.
+          </Text>
+        </ConfirmationModalLayout>
       )}
 
       {activeProvider && (
