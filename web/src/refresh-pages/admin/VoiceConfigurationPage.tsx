@@ -263,8 +263,8 @@ export default function VoiceConfigurationPage() {
             : "Failed to disconnect provider."
         );
       }
-      toast.success(`${disconnectTarget.label} disconnected`);
       await mutate();
+      toast.success(`${disconnectTarget.label} disconnected`);
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Unexpected error occurred.";
