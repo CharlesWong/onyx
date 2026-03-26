@@ -817,7 +817,10 @@ export default function Page() {
       );
 
       if (!response.ok) {
-        const errorBody = await response.json().catch(() => ({}));
+        const errorBody = await response.json().catch((parseErr) => {
+          console.error("Failed to parse disconnect error response:", parseErr);
+          return {};
+        });
         throw new Error(
           typeof errorBody?.detail === "string"
             ? errorBody.detail
@@ -829,6 +832,7 @@ export default function Page() {
       await mutateSearchProviders();
       await mutateContentProviders();
     } catch (error) {
+      console.error("Failed to disconnect web search provider:", error);
       const message =
         error instanceof Error ? error.message : "Unexpected error occurred.";
       if (category === "search") {

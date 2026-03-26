@@ -266,6 +266,7 @@ export default function VoiceConfigurationPage() {
       await mutate();
       toast.success(`${disconnectTarget.label} disconnected`);
     } catch (err) {
+      console.error("Failed to disconnect voice provider:", err);
       const message =
         err instanceof Error ? err.message : "Unexpected error occurred.";
       setError(message);
@@ -307,6 +308,9 @@ export default function VoiceConfigurationPage() {
     const provider = providersByType.get(model.providerType);
     const status = getModelStatus(model, mode);
     const Icon = getProviderIcon(model.providerType);
+    const isProviderActive =
+      provider !== undefined &&
+      (provider.is_default_stt || provider.is_default_tts);
 
     return (
       <Select
@@ -337,7 +341,7 @@ export default function VoiceConfigurationPage() {
                 })
             : undefined
         }
-        disconnectDisabled={status === "selected"}
+        disconnectDisabled={isProviderActive}
       />
     );
   };

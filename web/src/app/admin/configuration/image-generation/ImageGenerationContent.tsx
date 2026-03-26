@@ -129,6 +129,7 @@ export default function ImageGenerationContent() {
       refetchConfigs();
       refetchProviders();
     } catch (error) {
+      console.error("Failed to disconnect image generation provider:", error);
       toast.error(
         error instanceof Error ? error.message : "Failed to disconnect"
       );
